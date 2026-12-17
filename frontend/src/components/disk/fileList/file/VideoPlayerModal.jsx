@@ -10,7 +10,6 @@ export const VideoPlayerModal = ({ file,userId, token, onClose }) => {
   useEffect(() => {
     // Создаем URL для стриминга
     const streamUrl = `${API_URL}/api/video/stream/${file._id}/${userId}`;
-    console.log("streamUrl: ", streamUrl)
     setVideoUrl(streamUrl);
     setIsLoading(false);
 
@@ -65,7 +64,9 @@ export const VideoPlayerModal = ({ file,userId, token, onClose }) => {
               controls
               autoPlay
               preload="metadata"
-              controlsList="nodownload"
+              playsInline
+              onLoadedMetadata={(event) => setIsLoading(false)}
+              onError={() => setError('Не удалось загрузить видео')}
             >
               <source src={videoUrl} type="video/mp4" />
               <source src={videoUrl} type="video/webm" />

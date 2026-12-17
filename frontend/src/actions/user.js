@@ -12,7 +12,6 @@ export const registration = (email, password, date, gender) => {
       const response = await $api.post(`api/auth/registration`, reqData)
       alert('Успешная регистрация. Подтвердите почту и войдите в аккаунт.')
     } catch (e) {
-      console.log(e)
       alert(
         e?.response?.data?.message ? e.response.data.message : 'Server ERROR'
       )
@@ -31,9 +30,7 @@ export const login = (email, password) => {
         password
       })
       dispatch(setUser(response.data.user))
-      console.log('login', response.data)
       localStorage.setItem('token', response.data.accessToken)
-      console.log('get token', localStorage.getItem('token'))
     } catch (e) {
       alert(
         e?.response?.data?.message ? e.response.data.message : 'Server ERROR'
@@ -85,7 +82,6 @@ export const uploadAvatar = file => {
       )
       dispatch(setUser(response.data))
     } catch (e) {
-      console.log(e)
     }
   }
 }
@@ -98,7 +94,6 @@ export const deleteAvatar = () => {
       })
       dispatch(setUser(response.data))
     } catch (e) {
-      console.log(e)
     }
   }
 }

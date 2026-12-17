@@ -30,6 +30,9 @@ services:
       - STATIC_PATH=/app/static
       - DB_PATH=/app/data/dev.sqlite
       - ML_API_URL=http://ml-service:5010
+      - STREAM_TOKEN_SECRET=stream-token-secret
+      - ML_SERVICE_TOKEN=ml-service-token
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000
       - DATASET_DIR=/app/dataset
       - SUPERUSER_LOGIN=admin@mail.ru
       - SUPREUSER_PASS=!oRka12*

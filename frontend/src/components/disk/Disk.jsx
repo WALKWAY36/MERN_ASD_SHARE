@@ -74,7 +74,6 @@ const Disk = () => {
 
   function fileUploadHandler(files, tags) {
     try {
-      console.log(files);
       let currentUsedSpace = usedSpace;
       dispatch(auth());
       files.forEach((file) => {
@@ -89,7 +88,6 @@ const Disk = () => {
       dispatch(getFiles(currentDir, sort));
       dispatch(auth());
     } catch (e) {
-      console.log('fileUploadHandler', e);
       alert('Не хватает памяти !');
     }
   }
@@ -111,7 +109,6 @@ const Disk = () => {
       dispatch(getFiles(currentDir, sort));
       dispatch(auth());
     } catch (e) {
-      console.log('createAndUploadTextFileHandler', e);
       alert('Не хватает места!!!');
     }
   }
@@ -161,7 +158,6 @@ const Disk = () => {
       createAndUploadTextFileHandler(writeFile.name, writeFile.content, selectedTags);
     }
     setOpenTagsModal(false);
-    console.log('Выбранные теги:', selectedTags);
   };
 
   const handleRefresh = () => {

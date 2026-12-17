@@ -3,7 +3,12 @@ import { userService } from '../services/userService.js'
 import { validationResult } from 'express-validator'
 import { fileURLToPath } from 'url'
 import path, { dirname } from 'path'
-import { CONFIG } from '../config/config.js'
+import { cookieOptions, clearStreams } from './sessionCookies.js'
+import { refreshSeconds } from '../services/refreshLifetime.js'
+
+function setRefreshCookie (res, token) {
+  res.cookie('refreshToken', token, { ...cookieOptions(), maxAge: refreshSeconds * 1000 })
+}
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -13,7 +18,7 @@ class UserController {
     try {
       const errors = validationResult(req)
       if (!errors.isEmpty()) {
-        return next(ApiError.BadRequest('Ошибка при валидации', errors.array()))
+        return next(ApiError.BadRequest('Ошибка при валидации', errors.array().map(({ value, ...error }) => error)))
       }
 
       const { email, password, date, gender } = req.body
@@ -23,11 +28,7 @@ class UserController {
         date,
         gender
       )
-      res.cookie('refreshToken', userData.refreshToken, {
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-        httpOnly: true,
-        sameSite: 'lax'
-      })
+      setRefreshCookie(res, userData.refreshToken)
       return res.json(userData)
     } catch (e) {
       next(e)
@@ -36,34 +37,21 @@ class UserController {
 
   async login (req, res, next) {
     try {
-      const { email, password } = req.body
+      const { email, password } = req.body ?? {}
       const userData = await userService.login(email, password)
-      if (CONFIG.IS_PROD) {
-        res.cookie('refreshToken', userData.refreshToken, {
-          maxAge: 30 * 24 * 60 * 60 * 1000,
-          httpOnly: true,
-          sameSite: 'lax'
-        })
-      } else {
-        res.cookie('refreshToken', userData.refreshToken, {
-          maxAge: 30 * 24 * 60 * 60 * 1000,
-          httpOnly: true,
-          sameSite: 'lax', // или 'Strict' для DEV
-          secure: false
-        })
-      }
-
+      setRefreshCookie(res, userData.refreshToken)
       return res.json(userData)
     } catch (e) {
-      next(e)
+      next(e instanceof ApiError ? e : new Error('Непредвиденная ошибка'))
     }
   }
 
   async logout (req, res, next) {
     try {
-      const { refreshToken } = req.cookies
+      const refreshToken = req.cookies?.refreshToken
       const token = await userService.logout(refreshToken)
-      res.clearCookie('refreshToken')
+      clearStreams(req, res)
+      res.clearCookie('refreshToken', cookieOptions())
       return res.json(token)
     } catch (e) {
       next(e)
@@ -88,24 +76,9 @@ class UserController {
 
   async refresh (req, res, next) {
     try {
-      const { refreshToken } = req.cookies
-      console.log('refresh req.cookies: ', refreshToken)
+      const refreshToken = req.cookies?.refreshToken
       const userData = await userService.refresh(refreshToken)
-      if (CONFIG.IS_PROD) {
-        res.cookie('refreshToken', userData.refreshToken, {
-          maxAge: 30 * 24 * 60 * 60 * 1000,
-          httpOnly: true,
-          sameSite: 'lax'
-        })
-      } else {
-        res.cookie('refreshToken', userData.refreshToken, {
-          maxAge: 30 * 24 * 60 * 60 * 1000,
-          httpOnly: true,
-          sameSite: 'Lax', // или 'Strict' для DEV
-          secure: false
-        })
-      }
-
+      setRefreshCookie(res, userData.refreshToken)
       return res.json(userData)
     } catch (e) {
       next(e)

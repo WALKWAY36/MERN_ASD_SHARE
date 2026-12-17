@@ -23,7 +23,6 @@ export function getFiles (dirId, sort) {
       if (dirId && sort) {
         url = `${API_URL}/api/files?parent=${dirId}&sort=${sort}`
       }
-      console.log('url', url)
       const response = await axios.get(url, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       })
@@ -89,9 +88,7 @@ export function addLink (linkName, link, fileId) {
         }
       })
       dispatch(addLinkAction({ name: linkName, content: link }))
-      console.log(`add link done`)
     } catch (e) {
-      console.log('Error add link')
       alert(e.response.data.message)
     }
   }
@@ -116,9 +113,7 @@ export function changeLink (linkNameOld, linkName, link, fileID) {
         }
       )
       dispatch(setLinks(response.data))
-      console.log(`change link done`)
     } catch (e) {
-      console.log('Error change link')
       alert(e.response.data.message)
     }
   }

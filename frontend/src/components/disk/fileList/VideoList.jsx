@@ -18,7 +18,7 @@ const VideoList = ({ token }) => {
       });
       setVideos(response.data);
     } catch (error) {
-      console.error('Error fetching videos:', error);
+      alert('Не удалось загрузить список видео');
     }
   };
 

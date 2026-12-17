@@ -17,6 +17,7 @@ const app = express()
 const PORT = CONFIG.PORT
 
 const allowedOrigins = [
+  ...(CONFIG.CORS_ALLOWED_ORIGINS ? String(CONFIG.CORS_ALLOWED_ORIGINS).split(',') : []),
   'http://127.0.0.1:3000',
   'http://localhost:3000',
   'http://localhost',

@@ -33,7 +33,6 @@ export const startAnalysis = fileId => {
       const data = await response.json()
       return data
     } catch (error) {
-      console.error('Start analysis error:', error)
       throw error
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false })
@@ -58,7 +57,6 @@ export const getAnalysisStatus = () => {
 
       return await response.json()
     } catch (error) {
-      console.error('Get status error:', error)
       return null
     }
   }
@@ -98,7 +96,6 @@ export const getFileAnalytics = fileId => {
         analytics: data
       }
     } catch (error) {
-      console.error('Error loading analytics:', error)
       throw error
     } finally {
       dispatch({ type: 'SET_LOADING', payload: false })

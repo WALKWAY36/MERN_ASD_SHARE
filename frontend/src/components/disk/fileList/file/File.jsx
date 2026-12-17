@@ -33,12 +33,9 @@ const File = ({ file }) => {
   const fileExt = fileName.split('.').pop()?.toLowerCase() || '';
   const isVideo = ['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(fileExt);
 
-  console.log('File:', file.name, 'isVideo:', isVideo, 'type:', file.type, 'analysisStatus:', file.hasAnalysis);
-
   // Проверяем статус анализа при монтировании
   useEffect(() => {
     if (isVideo && file.hasAnalysis) {
-      console.log('Setting completed for:', file.name);
       setHasAnalysis(true);
       setAnalysisStatus('completed');
     }
@@ -71,7 +68,6 @@ const File = ({ file }) => {
             }
           }
         } catch (error) {
-          console.error('Status poll error:', error);
         }
       }, 2000);
     }
@@ -101,8 +97,6 @@ const File = ({ file }) => {
       }
       
     } catch (error) {
-      console.error('Analysis error:', error);
-      
       if (error.message?.includes('уже анализируется') || error.status === 409) {
         setAnalysisError('Другое видео анализируется, ожидайте...');
         // Не сбрасываем isAnalyzing, продолжаем поллинг
@@ -125,7 +119,6 @@ const File = ({ file }) => {
       setShowAnalytics(true);
       
     } catch (error) {
-      console.error('Ошибка загрузки аналитики:', error);
       dispatch({
         type: 'SET_NOTIFICATION',
         payload: {
@@ -166,12 +159,10 @@ const File = ({ file }) => {
   // Кнопка анализа/аналитики
   const renderAnalysisButton = () => {
     if (!isVideo || file.type === 'dir') {
-      console.log('Not rendering analysis button for:', file.name, 'isVideo:', isVideo, 'type:', file.type);
       return null;
     }
-    
+
     if (analysisStatus === 'analyzing' || isAnalyzing) {
-      console.log("Идёт анализ...")
       return (
         <button className="file__btn file__analyzing" disabled>
           <span className="spinner-border spinner-border-sm me-1" />

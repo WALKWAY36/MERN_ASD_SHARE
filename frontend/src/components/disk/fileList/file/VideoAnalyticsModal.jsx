@@ -5,10 +5,8 @@ const VideoAnalyticsModal = ({ fileData, onClose }) => {
   if (!fileData) return null;
 
     const { video_metadata, aggregated_features, preliminary_annotation, quality_metrics, } = fileData.analytics;
-    const { ml_insights, mlPrediction} = fileData.mlPrediction
-    console.log(fileData)
+    const { ml_insights, mlPrediction } = fileData.mlPrediction;
   const mlData = ml_insights?.prediction || mlPrediction || fileData.mlPrediction;
-  console.log(mlData)
   const combinedRisk = ml_insights?.combined_risk_score;
   const finalAssessment = ml_insights?.final_assessment;
   const isConsistent = preliminary_annotation && mlData && mlData.available !== false && 
@@ -107,15 +105,19 @@ const VideoAnalyticsModal = ({ fileData, onClose }) => {
   }
 };
 
-// Заглушки для функций кнопок (реализуйте позже)
+// Скачивание отчета и шеринг результатов
 const downloadReport = (data) => {
-  console.log('Download report:', data);
-  // Реализуйте скачивание отчета
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `report-${data.video_metadata?.video_id || 'video'}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
 };
 
 const shareResults = (data) => {
-  console.log('Share results:', data);
-  // Реализуйте шеринг результатов
+  navigator.clipboard?.writeText(JSON.stringify(data, null, 2));
 };
 
 
