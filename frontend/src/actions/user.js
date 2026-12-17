@@ -1,7 +1,6 @@
-import axios from 'axios'
 import { setUser, logout } from '../reducers/userReducer'
 import { API_URL } from '../config'
-import { $api } from '../http'
+import { $api, $auth } from '../http'
 import { hideLoader, showLoader } from '../reducers/appReducer'
 
 export const registration = (email, password, date, gender) => {

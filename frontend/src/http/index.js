@@ -12,4 +12,9 @@ $api.interceptors.request.use((config) => {
 })
 
 
-export { $api }
+const $auth = axios.create({
+  withCredentials: true,
+  baseURL: API_URL
+})
+
+export { $api, $auth }
