@@ -71,7 +71,7 @@ class UserService {
     if (!user) {
       throw ApiError.BadRequest(`Пользователь не существует`)
     }
-    const isPassValid = bcrypt.compare(password, user.password)
+    const isPassValid = await bcrypt.compare(password, user.password)
     if (!isPassValid) {
       throw ApiError.BadRequest(`Неверный пароль`)
     }
@@ -109,7 +109,10 @@ class UserService {
     if (!userData || !tokenFromDB) {
       throw ApiError.UnauthorizedError()
     }
-    const user = await User.findOne({ where: { _id: userData.id } })
+    const user = await User.findOne({ where: { userId: userData.id } })
+    if (!user) {
+      throw ApiError.UnauthorizedError()
+    }
     const userDto = new UserDto(user)
     const tokens = tokenService.generateTokens({ ...userDto })
     const tokenModel = new Token({
