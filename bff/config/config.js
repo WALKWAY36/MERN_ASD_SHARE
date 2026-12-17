@@ -8,6 +8,7 @@ const CONFIG = {
   FILE_PATH: process.env.FILE_PATH,
   STATIC_PATH: process.env.STATIC_PATH,
   DB_PATH: process.env.DB_PATH,
+  HTTPS_ENABLED: process.env.HTTPS_ENABLED === '1' || process.env.HTTPS_ENABLED === 'true',
   JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
   SMPT_HOST: process.env.SMTP_HOST,

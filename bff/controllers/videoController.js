@@ -1,97 +1,195 @@
 import fs from 'fs'
 import path from 'path'
 import { File } from '../models/index.js'
+import { accessService } from '../services/accessService.js'
+import { fileService } from '../services/fileService.js'
+import { videoStreamTokenService } from '../services/videoStreamTokenService.js'
+import { ApiError } from '../exceptions/apiError.js'
+
+const CONTENT_TYPE = 'video/mp4'
+
+function parseRangeHeader (rangeHeader, fileSize) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim())
+  if (!match) return null
+
+  const [, rawStart, rawEnd] = match
+  if (rawStart === '' && rawEnd === '') return null
+
+  let start
+  let end
+
+  if (rawStart === '') {
+    // Суффиксный диапазон: bytes=-500 (последние 500 байт).
+    const suffixLength = Number(rawEnd)
+    if (!Number.isInteger(suffixLength) || suffixLength <= 0) return null
+    start = Math.max(0, fileSize - suffixLength)
+    end = fileSize - 1
+  } else {
+    start = Number(rawStart)
+    end = rawEnd === '' ? fileSize - 1 : Number(rawEnd)
+    if (!Number.isInteger(start) || !Number.isInteger(end)) return null
+  }
+
+  if (start < 0 || end < start || start >= fileSize) return null
+  if (end >= fileSize) end = fileSize - 1
+
+  return { start, end }
+}
+
+function sendError (res, error, fallbackMessage) {
+  if (res.headersSent) {
+    res.end()
+    return
+  }
+  if (error instanceof ApiError) {
+    return res.status(error.status).json({ error: error.message })
+  }
+  console.error(fallbackMessage)
+  return res.status(500).json({ error: fallbackMessage })
+}
 
 class VideoController {
+  /**
+   * Выдаёт короткоживущий токен на чтение потока конкретного файла.
+   * Доступен только владельцу.
+   */
+  async issueStreamToken (req, res) {
+    try {
+      const file = await accessService.requireOwnedFile(req.params.fileId, req.user.id)
+      const expiresIn = videoStreamTokenService.ttlSeconds
+      res.set('Cache-Control', 'private, no-store')
+      res.cookie('videoStream', videoStreamTokenService.issue(req.user.id, file._id), {
+        httpOnly: true,
+        secure: CONFIG.httpsEnabled,
+        sameSite: 'lax',
+        path: `/api/video/stream/${file._id}`,
+        maxAge: expiresIn * 1000
+      })
+      return res.json({ expiresIn })
+    } catch (e) {
+      return sendError(res, e, 'Не удалось выдать токен на просмотр')
+    }
+  }
+
   async streamVideo (req, res) {
     try {
       const { fileId } = req.params
 
-      // Получаем информацию о файле из БД
-      const file = await File.findByPk(fileId)
-      if (!file) {
-        return res.status(404).json({ error: 'File not found' })
+      // Пользователь определяется только по подписанному токену сессии
+      // (Authorization или короткоживущий stream-токен), не по URL.
+      const token = req.cookies.videoStream
+      const payload = req.user ? { sub: req.user.id, fileId } : videoStreamTokenService.verify(token)
+      if (!payload || payload.fileId !== String(fileId)) {
+        throw ApiError.UnauthorizedError()
       }
 
-      // Проверяем права доступа
-      if (file.userId.toString() !== req.user.id && !file?.isPublic) {
-        return res.status(403).json({ error: 'Access denied' })
+      const file = await accessService.requireOwnedFile(fileId, payload.sub)
+
+      const videoPath = fileService.getAnalysisVideoPath(file)
+      if (!fs.existsSync(videoPath)) {
+        throw ApiError.NotFound('Видео не найдено')
       }
 
-      // const videoPath = file.path // путь к видео на диске
-      const videoPath = `/app/dataset/${file.userId}/features/${file.name}`
-      console.debug('videoPath: ', videoPath)
       const stat = fs.statSync(videoPath)
+      if (!stat.isFile()) {
+        throw ApiError.NotFound('Видео не найдено')
+      }
       const fileSize = stat.size
       const range = req.headers.range
 
-      // Обработка Range заголовков для частичной загрузки
       if (range) {
-        const parts = range.replace(/bytes=/, '').split('-')
-        const start = parseInt(parts[0], 10)
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
-        const chunksize = end - start + 1
+        const parsed = parseRangeHeader(range, fileSize)
+        if (!parsed) {
+          res.setHeader('Content-Range', `bytes */${fileSize}`)
+          return res.status(416).json({ error: 'Range Not Satisfiable' })
+        }
 
-        const stream = fs.createReadStream(videoPath, { start, end })
+        const { start, end } = parsed
+        const chunksize = end - start + 1
 
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${end}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': chunksize,
-          'Content-Type': 'video/mp4'
+          'Content-Type': CONTENT_TYPE,
+          'Cache-Control': 'private, no-store'
         })
 
-        stream.pipe(res)
-      } else {
-        // Полный файл
-        res.writeHead(200, {
-          'Content-Length': fileSize,
-          'Content-Type': 'video/mp4'
+        const stream = fs.createReadStream(videoPath, {
+          start,
+          end,
+          highWaterMark: 64 * 1024
         })
-        fs.createReadStream(videoPath).pipe(res)
+        stream.on('error', () => {
+          console.error('Video stream read failed')
+          res.destroy()
+        })
+        return stream.pipe(res)
       }
+
+      res.writeHead(200, {
+        'Content-Length': fileSize,
+        'Content-Type': CONTENT_TYPE,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, no-store'
+      })
+
+      const stream = fs.createReadStream(videoPath)
+      stream.on('error', () => {
+        console.error('Video stream read failed')
+        res.destroy()
+      })
+      return stream.pipe(res)
     } catch (error) {
-      console.error('Streaming error:', error)
-      res.status(500).json({ error: 'Streaming error' })
+      return sendError(res, error, 'Ошибка чтения видео')
     }
   }
 
   async getVideoMetadata (req, res) {
     try {
       const { fileId } = req.params
-      const file = await File.findByPk(fileId)
+      const file = await accessService.requireOwnedFile(fileId, req.user.id)
+      const videoPath = fileService.getAnalysisVideoPath(file)
 
-      if (!file) {
-        return res.status(404).json({ error: 'File not found' })
+      if (!fs.existsSync(videoPath)) {
+        throw ApiError.NotFound('Видео не найдено')
       }
 
-      // Получаем длительность видео с помощью ffprobe
-      const { exec } = require('child_process')
-      const videoPath = file.path
-
-      exec(
-        `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${videoPath}"`,
+      const { execFile } = require('child_process')
+      execFile(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_entries',
+          'format=duration',
+          '-of',
+          'default=noprint_wrappers=1:nokey=1',
+          videoPath
+        ],
         (error, stdout) => {
           if (error) {
             return res.json({
               duration: 0,
               size: file.size,
-              mimeType: file.mimeType
+              mimeType: CONTENT_TYPE
             })
           }
 
-          res.json({
+          return res.json({
             duration: parseFloat(stdout),
             size: file.size,
-            mimeType: file.mimeType,
+            mimeType: CONTENT_TYPE,
             name: file.name
           })
         }
       )
     } catch (error) {
-      res.status(500).json({ error: 'Metadata error' })
+      return sendError(res, error, 'Ошибка получения метаданных')
     }
   }
 }
 
-export const videoController = new VideoController()
+const videoController = new VideoController()
+
+export { videoController }

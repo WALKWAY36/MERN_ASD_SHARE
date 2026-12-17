@@ -118,6 +118,19 @@ class FileService {
     }
     return path.join(CONFIG.DATASET_DIR, 'features', filename)
   }
+
+  /**
+   * Путь к результату анализа (видео) для файла владельца userId.
+   *
+   * Результат анализа кладётся в features-каталог владельца, рядом с
+   * исходным файлом.
+   */
+  getAnalysisVideoPath (file) {
+    return path.join(CONFIG.DATASET_DIR, file.userId, 'features', file.name)
+  }
 }
 
-export default new FileService()
+const fileService = new FileService()
+
+export { fileService }
+export default fileService

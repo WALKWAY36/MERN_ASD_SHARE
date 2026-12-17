@@ -31,7 +31,9 @@ export const startAnalysis = fileId => {
       }
 
       const data = await response.json()
-      return data
+      // fileId возвращаем вместе с ответом — поллинг ведёт UI,
+      // а BFF отвечает статусом задачи сразу.
+      return { ...data, fileId }
     } catch (error) {
       throw error
     } finally {
@@ -52,12 +54,19 @@ export const getAnalysisStatus = () => {
       })
 
       if (!response.ok) {
-        throw new Error('Ошибка получения статуса')
+        let errorMessage = `Ошибка ${response.status}`
+        try {
+          const errorData = await response.json()
+          errorMessage = errorData.message || errorMessage
+        } catch (e) {}
+        throw new Error(errorMessage)
       }
 
       return await response.json()
     } catch (error) {
-      return null
+      // Ошибку не глотаем: UI должен показать, что ML недоступен,
+      // а не висеть на 500 forever.
+      throw error
     }
   }
 }

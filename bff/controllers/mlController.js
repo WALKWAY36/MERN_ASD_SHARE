@@ -46,8 +46,18 @@ class MLController {
         file.name.replace(/\.[^/.]+$/, '') ||
         'unknown'
 
-      // Получение предсказания от ML модели
-      let mlPrediction = await mlService.getMLPrediction(userId, videoId)
+      // Предсказание ML — это допуск, а не результат: метрики аналитики
+      // есть и при недоступном ML, но без успешного предсказания
+      // аналитика не считается готовой к показу.
+      let mlPrediction
+      try {
+        mlPrediction = await mlService.getMLPrediction(userId, videoId)
+      } catch (error) {
+        return res.status(500).json({
+          success: false,
+          message: `Не удалось получить предсказание от ML: ${error.message}`
+        })
+      }
 
       const response = {
         success: true,
@@ -104,25 +114,26 @@ class MLController {
         })
       }
 
+      if (!status.ml_available) {
+        return res.status(503).json({ error: 'ML API не отвечает' })
+      }
+
       const videoPath = fileService.getPath(file)
 
-      // Запускаем анализ (это может занять много времени!)
-      const result = await mlService.movment_analyze(req.user.id, videoPath)
+      // Запуск анализа в фоне: ML-анализ длится минуты, поэтому BFF
+      // не ждёт ответа от ML, а отвечает сразу статусом задачи.
+      // UI поллинит прогресс через getStatus.
+      const job = mlService.startAnalysis(req.user.id, videoPath)
 
       file.hasAnalysis = true
       await file.save()
 
       res.json({
-        status: 'completed',
-        result: result
+        status: 'queued',
+        fileId: job.fileId
       })
     } catch (error) {
       console.error('Start analysis error:', error)
-
-      // Если 409 - другой анализ в процессе
-      if (error.message.includes('Уже выполняется')) {
-        return res.status(409).json({ error: error.message })
-      }
 
       res.status(500).json({ error: error.message })
     }

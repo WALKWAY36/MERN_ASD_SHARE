@@ -6,6 +6,17 @@ import { File } from '../models/index.js'
 import fs from 'fs'
 import path from 'path'
 import { CONFIG } from '../config/config.js'
+
+// Токен на просмотр выдаётся только владельцу файла.
+router.get('/stream-token/:fileId', authMiddleware, videoController.issueStreamToken)
+
+// Поток защищён короткоживущим stream-токеном (cookie `videoStream`) или
+// access-токеном в заголовке Authorization. Анонимный запрос получает 401
+// до чтения файла.
+router.get('/stream/:fileId', (req, res, next) => {
+  if (!req.headers.authorization) return next()
+  return authMiddleware(req, res, error => error ? res.status(401).end() : next())
+}, videoController.streamVideo)
 router.get('/stream/:fileId/:userId', async (req, res) => {
   try {
     const { fileId, userId } = req.params

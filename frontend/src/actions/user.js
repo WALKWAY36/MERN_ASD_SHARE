@@ -9,7 +9,7 @@ export const registration = (email, password, date, gender) => {
     try {
       const reqData = { email, password, date, gender }
       dispatch(showLoader())
-      const response = await $api.post(`api/auth/registration`, reqData)
+      const response = await $api.post(`${API_URL}/api/auth/registration`, reqData)
       alert('Успешная регистрация. Подтвердите почту и войдите в аккаунт.')
     } catch (e) {
       alert(
@@ -25,7 +25,7 @@ export const login = (email, password) => {
   return async dispatch => {
     try {
       dispatch(showLoader())
-      const response = await $api.post(`api/auth/login`, {
+      const response = await $api.post(`${API_URL}/api/auth/login`, {
         email,
         password
       })
@@ -44,7 +44,7 @@ export const login = (email, password) => {
 export const logoutService = () => {
   return async dispatch => {
     try {
-      await $api.post(`api/auth/logout`)
+      await $api.post(`${API_URL}/api/auth/logout`)
       dispatch(logout())
     } catch (e) {
       alert(
