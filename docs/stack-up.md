@@ -39,7 +39,7 @@ docker compose up -d
 | Сервис | Порт | Статус |
 |---|---|---|
 | `asd_share-bff-1` | 5000 | должен быть `Running` |
-| `asd_share-frontend-1` | 8443 → 443 | должен быть `Running` |
+| `asd_share-frontend-1` | 80 (хост: `3000`) | должен быть `Running` |
 | `asd_share-ml-service-1` | 5010 | должен быть `Running` |
 
 ### 3. Проверка
@@ -50,7 +50,7 @@ curl http://localhost:5000/api/auth/login -X POST -H 'Content-Type: application/
   -d '{"email":"admin@mail.ru","password":"!oRka12*"}'
 
 # Фронтенд
-open http://localhost:8443
+open http://localhost:3000
 ```
 
 Лог BFF: `docker logs --tail 30 asd_share-bff-1`
@@ -73,7 +73,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000
 
 ### Вход
 
-1. Открыть `http://localhost:8443`
+1. Открыть `http://localhost:3000`
 2. Войти `admin@mail.ru` / `!oRka12*`
 3. Ожидаемо: 200, `access_token`, cookie `refreshToken`
 

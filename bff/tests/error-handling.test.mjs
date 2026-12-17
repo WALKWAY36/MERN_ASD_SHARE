@@ -25,25 +25,33 @@ function createApp () {
     next(new ApiError(401, 'Сессия истекла'))
   )
   app.post('/api/bad', (req, res, next) =>
-    next(new ApiError.BadRequest('Ошибка при валидации', [
+    next(ApiError.BadRequest('Ошибка при валидации', [
       { param: 'email', message: 'Нужен email', value: '' }
     ]))
   )
   app.get('/api/boom', (req, res, next) => next(new Error('boom')))
   app.use(errorHandler)
 
-  return new Promise((resolve, reject) => app.listen(0, '127.0.0.1', () => {
-    resolve(app)
-    app.on('error', reject)
-  }))
+  return new Promise((resolve, reject) => {
+    const server = app.listen(0, '127.0.0.1', () => {
+      resolve(server)
+      server.on('error', reject)
+    })
+  })
 }
 
-const request = (app, method, url, body) =>
+const closeServer = (server) =>
+  new Promise((resolve, reject) => {
+    server.close(() => resolve())
+    server.on('error', reject)
+  })
+
+const request = (server, method, url, body) =>
   new Promise((resolve, reject) => {
     const payload = typeof body === 'string' ? body : JSON.stringify(body ?? {})
     const req = http.request({
       host: '127.0.0.1',
-      port: app.address().port,
+      port: server.address().port,
       method,
       path: url,
       headers: {
@@ -54,7 +62,7 @@ const request = (app, method, url, body) =>
       const chunks = []
       res.on('data', chunk => chunks.push(chunk))
       res.on('end', () => resolve({
-        status: res.statusCode,
+        statusCode: res.statusCode,
         body: JSON.parse(Buffer.concat(chunks).toString())
       }))
     })
@@ -65,35 +73,35 @@ const request = (app, method, url, body) =>
 
 describe('SCRUM: error middleware и ApiError', () => {
   it('ApiError отдаёт свой статус и текст ошибки', async () => {
-    const app = await createApp()
+    const server = await createApp()
     try {
-      const res = await request(app, 'GET', '/api/forbidden')
+      const res = await request(server, 'GET', '/api/forbidden')
       assert.equal(res.statusCode, 401)
       assert.equal(res.body.message, 'Сессия истекла')
     } finally {
-      await new Promise(resolve => app.close(resolve))
+      await closeServer(server)
     }
   })
 
   it('ApiError сохраняет ошибки в поле errors', async () => {
-    const app = await createApp()
+    const server = await createApp()
     try {
-      const res = await request(app, 'POST', '/api/bad', { email: '' })
+      const res = await request(server, 'POST', '/api/bad', { email: '' })
       assert.equal(res.statusCode, 400)
       assert.equal(res.body.errors[0].message, 'Нужен email')
     } finally {
-      await new Promise(resolve => app.close(resolve))
+      await closeServer(server)
     }
   })
 
   it('неожиданная ошибка отвечает только 500', async () => {
-    const app = await createApp()
+    const server = await createApp()
     try {
-      const res = await request(app, 'GET', '/api/boom')
+      const res = await request(server, 'GET', '/api/boom')
       assert.equal(res.statusCode, 500)
       assert.equal(res.body.message, 'Непредвиденная ошибка')
     } finally {
-      await new Promise(resolve => app.close(resolve))
+      await closeServer(server)
     }
   })
 })
@@ -101,6 +109,3 @@ describe('SCRUM: error middleware и ApiError', () => {
 // Все сервера слушают на ephemeral-портах. После прогона тестов явно
 // завершаем процесс, иначе незакрываемые сокеты держат цикл событий.
 // Код выхода не трогаем: если был провал, он уже равен 1.
-if (process.exitCode !== 1) {
-  process.exit(0)
-}
