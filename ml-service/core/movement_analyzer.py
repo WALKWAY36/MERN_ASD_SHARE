@@ -65,6 +65,10 @@ MIN_TIME_BETWEEN_MOVEMENTS = 0.15  # 150 мс
 # MAX_REASONABLE_ACCELERATION = 1000
 # MIN_TIME_BETWEEN_MOVEMENTS = 0.25  # 250 мс
 
+# Видео короче этого порога не дают достаточного числа измерений для оценки
+# частоты резких движений. Для такого видео прогноз не формируется.
+MIN_ANALYSIS_DURATION = 0.5  # секунды
+
 
 def finalize_video_for_web(input_path, output_path=None):
     """
@@ -529,13 +533,31 @@ class MovementAnalyzer:
 
         return stats
 
+    @staticmethod
+    def _is_valid_duration(duration) -> bool:
+        """Длительность должна быть числом, строго больше нуля"""
+        if not isinstance(duration, (int, float)) or isinstance(duration, bool):
+            return False
+        return duration > 0
+
     def generate_preliminary_label(self, stats, video_duration):
         """Автоматическая предварительная метка"""
+        if not self._is_valid_duration(video_duration):
+            return {
+                "preliminary_label": None,
+                "risk_score": None,
+                "risk_factors": ["insufficient_video_duration"],
+            }
+
         risk_score = 0
         risk_factors = []
 
         # 1. Высокая частота резких движений
-        movements_per_min = stats["total_abrupt_movements"] / (video_duration / 60)
+        movements_per_min = (
+            stats["total_abrupt_movements"] * 60 / video_duration
+            if video_duration >= MIN_ANALYSIS_DURATION
+            else stats["total_abrupt_movements"]
+        )
         if movements_per_min > 15:
             risk_score += 2
             risk_factors.append("high_frequency")
@@ -602,8 +624,63 @@ class MovementAnalyzer:
     def export_dataset_sample(self, video_path, output_dir):
         """Экспортирует один образец датасета"""
 
+        # Пустое/невалидное видео (нет кадров или нет частоты) не имеет
+        # длительности, по которой можно оценить частоту движений:
+        # прогноз не формируется.
+        cap = cv2.VideoCapture(video_path)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.release()
+
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
+
+        # Пустое/невалидное видео (нет кадров или нет частоты) не имеет
+        # длительности, по которой можно оценить частоту движений:
+        # прогноз не формируется.
+        cap = cv2.VideoCapture(video_path)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.release()
+
+        duration = total_frames / fps if fps > 0 else 0
+        if not self._is_valid_duration(duration):
+            return {
+                "video_metadata": {
+                    "video_id": Path(video_path).stem,
+                    "duration_sec": float(duration),
+                    "fps": float(fps),
+                    "resolution": [width, height],
+                    "total_frames": total_frames,
+                    "recording_date": datetime.now().isoformat(),
+                },
+                "aggregated_features": {
+                    "total_abrupt_movements": 0,
+                    "movements_per_minute": None,
+                    "symmetry_metrics": {},
+                    "frequency_features": {},
+                    "amplitude_features": {},
+                    "movement_frequency": None,
+                },
+                "preliminary_annotation": {
+                    "preliminary_label": None,
+                    "risk_score": None,
+                    "risk_factors": ["insufficient_video_duration"],
+                },
+                "quality_metrics": {
+                    "detection_rate": 0.0,
+                    "avg_keypoint_confidence": 0.0,
+                    "missing_frames": total_frames,
+                },
+                "time_series_summary": {
+                    "sampling_rate_hz": float(fps),
+                    "total_samples": 0,
+                },
+            }
 
         (output_dir / "features").mkdir(parents=True, exist_ok=True)
         (output_dir / "timeseries").mkdir(parents=True, exist_ok=True)
@@ -654,8 +731,11 @@ class MovementAnalyzer:
             },
             "aggregated_features": {
                 "total_abrupt_movements": stats["total_abrupt_movements"],
-                "movements_per_minute": stats["total_abrupt_movements"]
-                / (duration / 60),
+                "movements_per_minute": (
+                    stats["total_abrupt_movements"] * 60 / duration
+                    if duration >= MIN_ANALYSIS_DURATION
+                    else stats["total_abrupt_movements"]
+                ),
                 "symmetry_metrics": stats["symmetry_metrics"],
                 "frequency_features": stats["frequency_features"],
                 "amplitude_features": stats["amplitude_features"],
